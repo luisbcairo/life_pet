@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#bfe6e0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Meu Bichinho</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#bfe6e0;color:#17302e;padding:max(16px,env(safe-area-inset-top)) 16px 32px}
+main{max-width:420px;margin:auto}
+h1{text-align:center;margin:8px 0;font-size:1.5rem}
+h1 button{background:none;border:0;font-size:1rem;padding:4px}
+#tela{background:#f4ffd9;border:6px solid #17302e;border-radius:28px;padding:12px;text-align:center}
+#pet{width:190px;height:190px;animation:pula 1.6s ease-in-out infinite}
+@keyframes pula{50%{transform:translateY(-10px)}}
+#fala{min-height:2.6em;margin:4px 0;font-weight:600}
+#jogador path,#jogador ellipse,#jogador circle{vector-effect:none}
+.barra{display:grid;grid-template-columns:90px 1fr 40px;align-items:center;gap:8px;margin:8px 0;font-size:.9rem}
+meter{width:100%;height:18px}
+.acoes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+button{font:inherit;padding:14px;border-radius:14px;border:2px solid #17302e;background:#fff;color:#17302e}
+button:active{transform:scale(.96)}
+details{background:#fff;border-radius:14px;padding:12px;margin-top:12px}
+#escolha{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+#escolha button{padding:8px 0;font-size:.75rem}
+#escolha button[aria-pressed=true]{background:#17302e;color:#fff}
+#jogo{position:fixed;inset:0;background:#f4ffd9;padding:max(48px,env(safe-area-inset-top)) 16px 24px;text-align:center;z-index:9;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+#campo{position:relative;flex:1;touch-action:manipulation}
+#alvo{position:absolute;border:0;background:none;padding:6px;line-height:1;transition:left .15s,top .15s}
+#novoOvo,#mais{width:100%;margin-top:10px}
+button:disabled{opacity:.4}
+#pet{overflow:visible}
+#mov{transform-origin:100px 190px}
+#tela.noite{background:#27345c;color:#fff}
+#alvo{z-index:2}
+#jogador{position:absolute;width:110px;height:120px;pointer-events:none;transition:left .3s,top .3s}
+textarea{width:100%;height:70px;font-size:.75rem}
+</style>
+</head>
+<body>
+<main>
+<h1><span id="nome"></span> <button id="renomear" aria-label="Mudar nome">✏️</button></h1>
+<div id="tela">
+<p id="fase"></p>
+<svg id="pet" viewBox="0 -10 200 215" role="img" aria-label="Bichinho">
+<g id="mov"><g id="figura">
+<g id="tronco"></g>
+<g transform="translate(36 8) scale(.64)">
+<g id="base"></g>
+<g id="olhos"></g>
+<path id="boca" fill="none" stroke="#17302e" stroke-width="7" stroke-linecap="round"/>
+</g>
+</g>
+</g>
+<g id="cena" font-size="38" text-anchor="middle" style="pointer-events:none"></g>
+</svg>
+<p id="fala" aria-live="polite"></p>
+</div>
+<div id="barras"></div>
+<button id="novoOvo" hidden>🥚 Começar de novo</button>
+<button id="mais" hidden>⏩ Teste: passar 1 dia</button>
+<div id="jogo" hidden><p><b id="placar"></b></p><div id="campo"><button id="alvo" aria-label="Pegar"></button></div></div>
+<div id="escolha" role="group" aria-label="Escolher bicho"></div>
+<div class="acoes">
+<button data-a="comer">🍎 Alimentar</button>
+<button data-a="brincar">⚽ Brincar</button>
+<button data-a="banho">🛁 Banho</button>
+<button data-a="dormir" id="btDormir">🌙 Dormir</button>
+<button data-a="remedio" id="btRemedio">💊 Remédio</button>
+<button data-a="estudar" id="btExtra"></button>
+</div>
+<details>
+<summary>🔔 Configurar notificações</summary>
+<p>No iPhone, primeiro: Safari → Compartilhar → <b>Adicionar à Tela de Início</b>, e abra pelo ícone.</p>
+<button id="ativar">Ativar notificações</button>
+<p id="status"></p>
+<div id="chaves" hidden>
+<p>Crie 3 <i>secrets</i> no GitHub com estes valores (veja o README). Não mostre a chave privada a ninguém.</p>
+<div id="lista"></div>
+<button id="apagar">Já salvei no GitHub, apagar daqui</button>
+</div>
+</details>
+</main>
+<script>try{window.SEM_BICHO=!localStorage.getItem(location.search.includes('teste')?'pet-teste':'pet')}catch{}</script>
+<script src="regras.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const ler=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
+const gravar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const TESTE=location.search.includes('teste'), CHAVE=TESTE?'pet-teste':'pet';
+const nascer=(tipo,nome)=>({nome,tipo,fome:80,humor:80,limpeza:80,energia:80,saude:100,extra:80,dormindo:false,morto:'',nasceu:Date.now(),t:Date.now()});
+let p=Object.assign(nascer('dino','Pipo'),ler(CHAVE));
+const lim=v=>Math.max(0,Math.min(100,v));
+let recado='';
+const {VIDA,FASES}=Regras;
+const idade=(quando=p.ferias||Date.now())=>(quando-p.nasceu)/864e5;
+const fase=(d=idade())=>Regras.fase(d);
+function passarTempo(){Regras.passar(p)}
+const K='stroke="#17302e" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"';
+// C = cor do corpo (fica encardida sem banho)
+const E=(x,y,rx,ry,f,extra='')=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" ${K} ${extra}/>`;
+const P=(d,f)=>`<path d="${d}" fill="${f}" ${K}/>`;
+// pernas, tronco e braços
+const tronco=(C,barriga)=>E(76,184,22,12,C)+E(124,184,22,12,C)+E(100,145,43,42,C)+`<ellipse cx="100" cy="153" rx="25" ry="28" fill="${barriga}"/>`+E(57,139,11,22,C,'transform="rotate(30 57 139)"')+E(143,139,11,22,C,'transform="rotate(-30 143 139)"');
+const BICHOS={
+dino:{nome:'🦖 Dino',cor:'#8fd16a',
+  corpo:C=>P('M70 165 Q15 195 8 145 Q35 165 72 135Z',C)+P('M135 118 L160 122 L146 138 L166 150 L144 160Z','#f2a23a')+tronco(C,'#e8f6b8'),
+  cabeca:C=>P('M55 68 L62 25 L82 48 L100 8 L118 48 L138 25 L145 68Z','#f2a23a')+E(100,112,66,66,C)+'<circle cx="90" cy="120" r="3" fill="#17302e"/><circle cx="110" cy="120" r="3" fill="#17302e"/>'},
+cao:{nome:'🐶 Cão',cor:'#e2ad6f',
+  corpo:C=>P('M135 165 Q185 160 172 112 Q160 145 130 145Z',C)+tronco(C,'#fbe9cf'),
+  cabeca:C=>E(100,115,66,64,C)+P('M52 66 Q10 55 18 122 Q30 150 50 110Z M148 66 Q190 55 182 122 Q170 150 150 110Z','#8a5a35')+'<ellipse cx="100" cy="135" rx="38" ry="30" fill="#fbe9cf"/><ellipse cx="100" cy="117" rx="11" ry="8" fill="#17302e"/>'},
+gato:{nome:'🐱 Gato',cor:'#b9bfca',
+  corpo:C=>`<path d="M135 170 Q190 180 175 120" fill="none" stroke="#17302e" stroke-width="20" stroke-linecap="round"/><path d="M135 170 Q190 180 175 120" fill="none" stroke="${C}" stroke-width="11" stroke-linecap="round"/>`+tronco(C,'#eef0f4'),
+  cabeca:C=>P('M42 90 L40 20 L88 56Z M158 90 L160 20 L112 56Z',C)+'<path d="M50 62 L49 35 L70 53Z M150 62 L151 35 L130 53Z" fill="#f6a5b5"/>'+E(100,115,68,62,C)+'<path d="M93 116 h14 l-7 8Z" fill="#e5708a"/>'+P('M60 122 L20 114 M60 134 L22 142 M140 122 L180 114 M140 134 L178 142','none')},
+tartaruga:{nome:'🐢 Tarta',cor:'#a6d98b',
+  corpo:C=>E(100,143,62,48,'#4e8f5a')+P('M42 130 L62 145 M158 130 L138 145 M55 172 L72 162 M145 172 L128 162','none')+tronco(C,'#f1e3a0')+P('M80 148 h40 M82 166 h36 M100 132 v46','none'),
+  cabeca:C=>E(100,112,60,62,C)+'<circle cx="93" cy="119" r="2.5" fill="#17302e"/><circle cx="107" cy="119" r="2.5" fill="#17302e"/>'},
+coelho:{nome:'🐰 Coelho',cor:'#f3ece4',
+  corpo:C=>E(147,165,15,15,'#fff')+tronco(C,'#fff'),
+  cabeca:C=>E(68,45,19,52,C,'transform="rotate(-12 68 45)"')+E(132,45,19,52,C,'transform="rotate(12 132 45)"')+'<ellipse cx="68" cy="42" rx="8" ry="35" fill="#f6a5b5" transform="rotate(-12 68 45)"/><ellipse cx="132" cy="42" rx="8" ry="35" fill="#f6a5b5" transform="rotate(12 132 45)"/>'+E(100,118,64,58,C)+'<path d="M93 117 h14 l-7 8Z" fill="#e5708a"/>'}
+};
+function desenhar(){
+  const f=fase(), m=!!p.morto;
+  const ROT={fome:'Barriga',humor:'Alegria',limpeza:'Limpeza',energia:'Energia',saude:'Saúde',extra:f.rotulo};
+  $('nome').textContent=p.nome;
+  $('fase').textContent=m?'🕊️ Viveu '+p.diasVividos+' dias':f.nome+' · '+Math.floor(idade())+' dias';
+  $('barras').innerHTML=m?'':Object.keys(ROT).map(k=>`<div class="barra"><span>${ROT[k]}</span><meter min="0" max="100" low="30" high="60" optimum="100" value="${p[k]}"></meter><span>${Math.round(p[k])}</span></div>`).join('');
+  const pior=Math.min(p.fome,p.humor,p.limpeza,p.energia,p.saude,p.extra);
+  const linha=d=>`<path d="${d}" fill="none" stroke="#17302e" stroke-width="6" stroke-linecap="round"/>`;
+  let olhos=m?linha('M64 90 l20 20 M84 90 l-20 20 M116 90 l20 20 M136 90 l-20 20')
+    :p.dormindo?linha('M62 100 q12 10 24 0 M114 100 q12 10 24 0')
+    :'<circle cx="74" cy="100" r="10" fill="#17302e"/><circle cx="126" cy="100" r="10" fill="#17302e"/>';
+  if(!m&&f===FASES[3]) olhos+=linha('M56 100 a18 18 0 1 0 36 0 a18 18 0 1 0 -36 0 M108 100 a18 18 0 1 0 36 0 a18 18 0 1 0 -36 0 M92 100 h16');
+  if(!m&&f===FASES[1]) olhos+=linha('M60 80 l28 6 M140 80 l-28 6');
+  $('olhos').innerHTML=olhos;
+  $('boca').setAttribute('d',m||pior<30?'M82 148 Q100 132 118 148':pior<60?'M84 142 L116 142':'M80 135 Q100 160 120 135');
+  const bicho=BICHOS[p.tipo]||BICHOS.dino;
+  const cor=m?'#cfd4d8':p.limpeza<30?'#a8957c':bicho.cor, e=m?1:f.escala;
+  $('tronco').innerHTML=bicho.corpo(cor); $('base').innerHTML=bicho.cabeca(cor);
+  $('figura').setAttribute('transform',`translate(${100*(1-e)} ${196*(1-e)}) scale(${e})`);
+  $('pet').setAttribute('aria-label',bicho.nome);
+  document.querySelectorAll('#escolha button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tipo===p.tipo));
+  document.querySelectorAll('[data-a]').forEach(b=>b.disabled=m);
+  $('btDormir').textContent=p.dormindo?'☀️ Acordar':'🌙 Dormir';
+  $('btExtra').textContent=f.botao;
+  $('novoOvo').hidden=!m; $('mais').hidden=!TESTE||m;
+  $('fala').textContent=m?p.nome+' partiu por '+p.morto+'.':recado||(p.dormindo?'Zzz...':p.saude<40?'Não me sinto bem...':p.fome<30?'Estou com fome!':p.limpeza<30?'Preciso de um banho...':p.energia<30?'Que sono...':p.humor<30?'Brinca comigo?':p.extra<30?'Preciso de '+f.rotulo.toLowerCase()+'!':'Estou feliz!');
+}
+function salvar(){gravar(CHAVE,p);desenhar();dormir()}
+// ---------- cenas animadas ----------
+let ocupado=false;
+function objeto(emoji,quadros,opc={}){
+  const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+  t.textContent=emoji; $('cena').append(t);
+  const q=quadros.map(([x,y,e=1,o=1])=>({transform:`translate(${x}px,${y}px) scale(${e})`,opacity:o}));
+  return t.animate(q,{duration:2400,fill:'both',easing:'ease-in-out',...opc});
+}
+const mexer=(quadros,dur,vezes)=>$('mov').animate(quadros.map(transform=>({transform})),{duration:dur,iterations:vezes});
+const COMIDA={dino:'🍖',cao:'🍗',gato:'🐟',tartaruga:'🥬',coelho:'🥕'};
+function cena(tipo){
+  ocupado=true; $('cena').innerHTML='';
+  const boca=196-(196-103)*fase().escala; // altura da boca conforme o tamanho
+  if(tipo==='comer'){
+    objeto(COMIDA[p.tipo]||'🍎',[[210,boca+40,1.3],[125,boca+25,1.3],[100,boca+12,1],[100,boca+10,.6],[100,boca+8,.1,0]]);
+    let aberta=false; const m=setInterval(()=>{aberta=!aberta;$('boca').setAttribute('d',aberta?'M84 136 Q100 172 116 136 Z':'M84 142 L116 142')},180);
+    setTimeout(()=>clearInterval(m),2300);
+    mexer(['scale(1)','scale(1.05,.95)','scale(1)'],360,6);
+  } else if(tipo==='banho'){
+    objeto('🚿',[[210,20,1.4,0],[150,20,1.4],[50,20,1.4],[150,20,1.4],[210,20,1.4,0]]);
+    for(let i=0;i<16;i++){const x=40+Math.random()*120;objeto(i%2?'🫧':'💧',[[x,40,.6,0],[x,80+Math.random()*60,1],[x+8,190,.5,0]],{duration:1100,delay:i*90})}
+    mexer(['rotate(0)','rotate(5deg)','rotate(-5deg)','rotate(0)'],450,5);
+  } else if(tipo==='brincar'){
+    objeto(BRINQUEDO[p.tipo]||'⚽',[[20,185],[60,60],[100,boca-70],[150,60],[180,185],[100,90],[20,185]]);
+    mexer(['translate(0,0)','translate(-25px,-30px)','translate(0,0)','translate(25px,-30px)','translate(0,0)'],800,3);
+  } else if(tipo==='remedio'){
+    objeto('🥄',[[210,boca+20],[130,boca+15],[112,boca+14],[112,boca+14],[210,boca+20,1,0]]);
+    mexer(['rotate(0)','rotate(0)','rotate(-7deg)','rotate(7deg)','rotate(0)'],2400,1);
+  } else if(tipo==='estudar'){
+    const i=FASES.indexOf(fase());
+    if(i===0){objeto('✋',[[190,60],[130,55],[80,65],[130,55],[80,65]]);['💗','💖','💕'].forEach((e,k)=>objeto(e,[[60+k*40,130,.3,0],[60+k*40,70,1],[50+k*50,10,1,0]],{delay:k*300,duration:1600}));mexer(['rotate(0)','rotate(4deg)','rotate(-4deg)','rotate(0)'],800,3)}
+    if(i===1){objeto('📖',[[100,190,1.8],[100,180,1.8],[100,190,1.8]]);['💡','✏️','🔢'].forEach((e,k)=>objeto(e,[[40+k*60,60,.3,0],[40+k*60,30,1],[40+k*60,0,1,0]],{delay:k*600,duration:1200}))}
+    if(i===2){objeto('🏋️',[[100,150,2],[100,30,2],[100,150,2]],{duration:800,iterations:3});objeto('💦',[[165,80,.5,0],[180,70],[190,100,.5,0]],{duration:800,iterations:3});mexer(['scale(1.04,.92)','scale(.96,1.05)','scale(1.04,.92)'],800,3)}
+    if(i===3){objeto('🪑',[[180,185,1.6],[180,185,1.6]]);['💬','🌷','😄'].forEach((e,k)=>objeto(e,[[k%2?50:165,80,.3,0],[k%2?35:175,45,1.2],[k%2?35:175,30,1.2,0]],{delay:k*700,duration:1000}));mexer(['rotate(0)','rotate(3deg)','rotate(0)'],700,3)}
+  }
+  setTimeout(()=>{ocupado=false;$('cena').innerHTML='';dormir();desenhar()},2500);
+}
+// Zzz e cobertor enquanto dorme
+let sono=false;
+function dormir(){
+  const d=p.dormindo&&!p.morto; $('tela').classList.toggle('noite',d);
+  if(ocupado||d===sono&&$('cena').children.length===(d?5:0)) return;
+  sono=d; $('cena').innerHTML='';
+  if(!d) return;
+  objeto('🌙',[[25,30],[25,30]]);
+  [0,1,2].forEach(k=>objeto('💤',[[140,80,.3,0],[165,45,.8],[185,5,1.2,0]],{duration:2400,delay:k*800,iterations:Infinity}));
+  objeto('🛏️',[[100,200,2.6],[100,200,2.6]]);
+}
+function falar(txt){recado=txt;salvar();setTimeout(()=>{recado='';desenhar()},2000)}
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
+  if(ocupado) return;
+  passarTempo(); if(p.morto) return salvar();
+  const a=b.dataset.a, f=fase();
+  if(a==='dormir'){p.dormindo=!p.dormindo;salvar();return}
+  if(p.dormindo) return falar('Shhh, estou dormindo.');
+  if(a==='comer'){ if(p.fome>90) return falar('Já estou cheio!'); p.fome=lim(p.fome+30); cena('comer'); return falar('Nham nham!') }
+  if(a==='banho'){p.limpeza=100;cena('banho');return falar('Cheirosinho!')}
+  if(a==='remedio'){ if(p.saude>70) return falar('Não preciso agora.'); p.saude=lim(p.saude+25);p.humor=lim(p.humor-5);cena('remedio');return falar('Eca... mas melhorei.') }
+  if(a==='estudar'){p.extra=lim(p.extra+35);cena('estudar');return falar(f.feito)}
+  if(p.energia<15) return falar('Cansado demais...');
+  brincar();
+});
+const BRINQUEDO={dino:'⚽',cao:'🦴',gato:'🧶',tartaruga:'🍓',coelho:'🥕'};
+let jogando=false;
+function brincar(){
+  if(jogando) return; jogando=true;
+  const f=fase(), i=FASES.indexOf(f), passo=[1100,700,850,1400][i], alvo=$('alvo');
+  let pontos=0, resta=15;
+  alvo.textContent=BRINQUEDO[p.tipo]||'⚽'; alvo.style.fontSize=[72,48,56,72][i]+'px';
+  const placar=()=>$('placar').textContent=`Pegue o brinquedo! ${pontos} pontos · ${resta}s`;
+  const mover=()=>{const c=$('campo');alvo.style.left=Math.random()*Math.max(0,c.clientWidth-alvo.offsetWidth)+'px';alvo.style.top=Math.random()*Math.max(0,c.clientHeight-alvo.offsetHeight)+'px'};
+  $('jogo').hidden=false; placar(); mover();
+  const j=$('pet').cloneNode(true); j.id='jogador'; j.querySelector('#cena').innerHTML='';
+  j.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
+  $('campo').append(j); j.style.left='0px'; j.style.top=($('campo').clientHeight-120)+'px';
+  let pulo=setInterval(mover,passo);
+  alvo.onpointerdown=()=>{pontos++;
+    j.style.left=Math.max(0,alvo.offsetLeft-20)+'px'; j.style.top=Math.max(0,alvo.offsetTop-30)+'px';placar();mover();clearInterval(pulo);pulo=setInterval(mover,passo)};
+  const relogio=setInterval(()=>{
+    resta--; placar(); if(resta>0) return;
+    clearInterval(relogio);clearInterval(pulo);$('jogo').hidden=true;jogando=false;$('jogador')?.remove();
+    if(!p.morto&&pontos) cena('brincar');
+    passarTempo();
+    if(!p.morto){p.humor=lim(p.humor+Math.min(40,pontos*4));p.energia=lim(p.energia-12);p.fome=lim(p.fome-5)}
+    falar(pontos?`Eba! ${pontos} pontos!`:'Ah, você nem brincou...');
+  },1000);
+}
+$('novoOvo').onclick=()=>{p=nascer(p.tipo,p.nome);salvar()};
+$('mais').onclick=()=>{p.nasceu-=864e5;passarTempo();salvar()};
+for(const [id,b] of Object.entries(BICHOS)){
+  const bt=Object.assign(document.createElement('button'),{textContent:b.nome});
+  bt.dataset.tipo=id; bt.onclick=()=>{p.tipo=id;salvar()}; $('escolha').append(bt);
+}
+$('renomear').onclick=()=>{const n=prompt('Nome do bichinho:',p.nome);if(n&&n.trim()){p.nome=n.trim().slice(0,16);salvar()}};
+
+const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function mostrarChaves(){
+  const c=ler('chaves'); $('chaves').hidden=!c; if(!c)return;
+  $('lista').innerHTML='';
+  for(const [k,v] of Object.entries(c)){
+    const bt=document.createElement('button'); bt.textContent='Copiar '+k;
+    const tx=document.createElement('textarea'); tx.readOnly=true; tx.value=v;
+    bt.onclick=()=>navigator.clipboard.writeText(v).then(()=>bt.textContent='Copiado: '+k);
+    $('lista').append(Object.assign(document.createElement('p'),{textContent:k}),tx,bt);
+  }
+}
+$('ativar').onclick=async()=>{
+  const s=$('status');
+  try{
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)) throw Error('Sem suporte aqui. No iPhone, abra pelo ícone da Tela de Início.');
+    if(await Notification.requestPermission()!=='granted') throw Error('Permissão negada. Libere nos ajustes do celular.');
+    const reg=await navigator.serviceWorker.ready;
+    const antiga=await reg.pushManager.getSubscription(); if(antiga) await antiga.unsubscribe();
+    const par=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+    const pub=await crypto.subtle.exportKey('raw',par.publicKey);
+    const priv=(await crypto.subtle.exportKey('jwk',par.privateKey)).d;
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:new Uint8Array(pub)});
+    gravar('chaves',{VAPID_PUBLIC:b64(pub),VAPID_PRIVATE:priv,SUBSCRIPTION:JSON.stringify(sub)});
+    s.textContent='Ativado neste celular. Falta salvar os valores no GitHub.'; mostrarChaves();
+  }catch(e){s.textContent=e.message}
+};
+$('apagar').onclick=()=>{try{localStorage.removeItem('chaves')}catch{}mostrarChaves()};
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+document.addEventListener('visibilitychange',()=>{passarTempo();salvar()});
+setInterval(()=>{passarTempo();salvar()},30000);
+passarTempo();salvar();mostrarChaves();
+</script>
+<script src="extras.js"></script>
+<script src="mais.js"></script>
+<script src="ovo.js"></script>
+</body>
+</html>
